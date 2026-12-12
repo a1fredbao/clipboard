@@ -5,7 +5,9 @@
     "": {
       "name": "clipboard",
       "dependencies": {
+        "bowser": "^2.15.1",
         "hono": "^4.13.23",
+        "isbot": "^5.2.5",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
@@ -469,5 +471,9 @@
     "@cloudflare/vite-plugin/wrangler/workerd/@cloudflare/workerd-linux-arm64": ["@cloudflare/workerd-linux-arm64@1.20261129.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-0U7jPlNHfiAaeD2TROHzzZZUYwSX4SJTu5SA/A89jqlqhBY4raZBlRf1IzQwfYvQwKzmtlvju2ZjguvapwsFqg=="],
 
     "@cloudflare/vite-plugin/wrangler/workerd/@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261129.1", "", { "os": "win32", "cpu": "x64" }, "sha512-Wzli8yhmD7Hj16hCDrwBTfF5L0xt2B/yr09UJFRYs32IVx0gmOYd8d9EhHQ9S4DODAQBKUnMWdZipdqZWK/k0g=="],
+
+    "bowser": ["bowser@2.15.1", "https://registry.npmmirror.com/bowser/-/bowser-2.15.1.tgz", {}, "sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ=="],
+
+    "isbot": ["isbot@5.2.5", "https://registry.npmmirror.com/isbot/-/isbot-5.2.5.tgz", {}, "sha512-gspMa/NLiRYqjwiqbvtnUdqNTkeERrELY3L8ZmVmpqiX0k28zyu9mrMYNNQACbhUhIVaD4kVlTmoCIb0/9FUFA=="],
   }
 }

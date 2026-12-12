@@ -6,7 +6,7 @@
 [![Hono](https://img.shields.io/badge/Hono-4.x-E36002?logo=hono&logoColor=white)](https://hono.dev)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-8.x-646CFF?logo=vite&logoColor=white)](https://vitejs.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
@@ -14,7 +14,8 @@
 ## Features
 
 - **Instant sharing** — every clipboard lives at `https://<your-worker>.workers.dev/<key>`
-- **Auto-generated keys** — visiting the root `/` redirects you to a fresh random key
+- **Raw text for tools** — the same URL opens the editor in browsers and returns plain text to curl, wget, scripts, and crawlers
+- **Auto-generated keys** — opening `/` generates a fresh random key in the browser and updates the URL
 - **Persistent storage** — content is backed by [Cloudflare KV](https://developers.cloudflare.com/kv/), globally distributed
 - **Zero infrastructure** — runs entirely on Cloudflare's edge network, no servers to manage
 - **React SPA** — fast, responsive frontend served as static assets
@@ -26,33 +27,50 @@
 ```
 clipboard/
 ├── src/
-│   ├── index.ts          # Hono worker — API routes (GET /api/:key, PUT /api/:key)
+│   ├── index.ts           # Hono app assembly and shared error handling
+│   ├── clipboard.ts       # Clipboard key, size, TTL, and KV persistence rules
+│   ├── user-agent.ts      # Browser/bot User-Agent classification
+│   ├── routes/
+│   │   ├── api.ts         # JSON read/write endpoints
+│   │   └── pages.ts       # Browser HTML vs raw text negotiation
 │   └── client/
-│       ├── main.tsx      # React app entry point
-│       ├── App.tsx       # Main clipboard component (key routing, editor, save)
-│       └── index.css     # Styles
+│       ├── main.tsx       # React app entry point
+│       ├── App.tsx        # Main clipboard component (key routing, editor, save)
+│       └── index.css      # Styles
+├── tests/
+│   └── index.test.ts      # Worker routing and content negotiation tests
 ├── index.html            # Vite HTML shell
 ├── wrangler.jsonc        # Cloudflare Workers config (KV bindings, assets)
 ├── vite.config.ts        # Vite + Cloudflare plugin config
 ├── tsconfig.json
+├── bun.lock
 └── package.json
 ```
 
 ### How it works
 
 ```
-Browser (React SPA)
-      │
-      │  GET  /api/:key   →  read from KV
-      │  PUT  /api/:key   →  write to KV
-      ▼
-Hono Worker (src/index.ts)
-      │
-      ▼
-Cloudflare KV (CLIPBOARD_KV binding)
+Request → Hono Worker (src/index.ts)
+           ├── /api/:key → routes/api.ts → JSON ↔ clipboard.ts ↔ CLIPBOARD_KV
+           └── /:key     → routes/pages.ts
+                            ├── known browser UA → ASSETS → React SPA
+                            └── other UA         → clipboard.ts → raw text
+                                (classified by user-agent.ts: Bowser + isbot)
+Other paths ───────────────────────────────────→ ASSETS
 ```
 
-Static assets (`dist/client/`) are served directly by Cloudflare's asset pipeline — the Worker only handles `/api/*` requests.
+The Hono router stays in the Worker entry point, while route handlers and their rules live in focused modules. This keeps User-Agent detection and clipboard persistence independent from HTTP wiring.
+
+Requests pass through the Worker first. For valid clipboard paths (`/<key>`), a known browser User-Agent receives the React SPA; other clients, including requests without a User-Agent, receive the stored text as `text/plain; charset=UTF-8`. Bot and crawler User-Agents are forced to raw text even if they include browser tokens. Unknown User-Agents also use raw text by default. Missing entries return HTTP 404 for raw requests, while browsers can open the editor to create them. The homepage and static resources are served through the `ASSETS` binding. `/api/:key` continues to use JSON regardless of User-Agent.
+
+Browser detection is implemented in `src/user-agent.ts` with [Bowser](https://github.com/bowser-js/bowser) for known browser parsing and [isbot](https://github.com/omrilotan/isbot) for bot detection. Keeping both checks behind `isBrowserUserAgent()` means the page route does not depend on parser details.
+
+```bash
+# Read a clipboard directly from the command line
+curl https://<your-worker>.workers.dev/my-key
+```
+
+Clipboard URL responses include `Vary: User-Agent` and `Cache-Control: no-store` so HTML and raw text are not reused across clients or after edits.
 
 ---
 
@@ -62,9 +80,9 @@ Static assets (`dist/client/`) are served directly by Cloudflare's asset pipelin
 
 | Tool | Version | Install |
 |------|---------|---------|
-| Node.js | >= 18 | [nodejs.org](https://nodejs.org) |
-| npm | >= 9 | bundled with Node |
-| Wrangler CLI | >= 4 | `npm install -g wrangler` |
+| Node.js | >= 20.19 or >= 22.12 | [nodejs.org](https://nodejs.org) |
+| Bun | >= 1.4 | [bun.sh](https://bun.sh) |
+| Wrangler CLI | >= 4 | Installed with the project dependencies |
 | Cloudflare account | — | [dash.cloudflare.com](https://dash.cloudflare.com) |
 
 ---
@@ -72,7 +90,7 @@ Static assets (`dist/client/`) are served directly by Cloudflare's asset pipelin
 ### Step 1 — Authenticate Wrangler
 
 ```bash
-wrangler login
+bunx wrangler login
 ```
 
 This opens a browser window to authorise Wrangler against your Cloudflare account.
@@ -81,17 +99,17 @@ This opens a browser window to authorise Wrangler against your Cloudflare accoun
 
 ### Step 2 — Create the KV Namespace
 
-Cloudflare KV requires you to create namespaces before you can use them.
+Cloudflare KV requires you to create namespaces before you can deploy.
 
 ```bash
 # Production namespace
-wrangler kv namespace create CLIPBOARD_KV
+bunx wrangler kv namespace create CLIPBOARD_KV
 
-# Preview namespace (used by `wrangler dev`)
-wrangler kv namespace create CLIPBOARD_KV --preview
+# Optional preview namespace (used when developing against remote KV)
+bunx wrangler kv namespace create CLIPBOARD_KV --preview
 ```
 
-Each command prints an `id`. Copy both IDs into `wrangler.jsonc`:
+Each command prints an `id`. Copy the production ID into `wrangler.jsonc`; include the preview ID if you plan to develop against remote KV:
 
 ```jsonc
 // wrangler.jsonc
@@ -109,35 +127,37 @@ Each command prints an `id`. Copy both IDs into `wrangler.jsonc`:
 ### Step 3 — Install Dependencies
 
 ```bash
-npm install
+bun install
 ```
 
 ---
 
-### Step 4 — (Optional) Regenerate TypeScript Types
+### Step 4 — Generate TypeScript Types
 
-Wrangler can auto-generate a `worker-configuration.d.ts` file that gives you full type-safety for your bindings:
+Generate the `worker-configuration.d.ts` file used by the Worker's `Env` type. Re-run this after changing bindings:
 
 ```bash
-npm run cf-typegen
+bun run cf-typegen
 ```
+
+The generated `worker-configuration.d.ts` file is ignored by Git, so run this command after a fresh checkout before type-checking.
 
 ---
 
 ### Step 5 — Local Development
 
 ```bash
-npm run dev
+bun run dev
 ```
 
-Vite starts a local dev server (typically at `http://localhost:5173`). The `@cloudflare/vite-plugin` emulates Workers bindings locally — your KV reads/writes hit the **preview** namespace in real Cloudflare KV.
+Vite starts a local dev server (typically at `http://localhost:5173`). The `@cloudflare/vite-plugin` runs the Worker with locally simulated bindings; KV data is stored locally and does not touch production. Configure a remote KV binding only when you explicitly want local development to access a Cloudflare namespace.
 
 ---
 
 ### Step 6 — Deploy to Cloudflare Workers
 
 ```bash
-npm run deploy
+bun run deploy
 ```
 
 This runs `vite build` (outputs to `dist/`) followed by `wrangler deploy`. Wrangler uploads:
@@ -152,6 +172,16 @@ https://clipboard.<your-account>.workers.dev
 
 > **Tip:** To use a **custom domain**, add a route or custom domain in the Cloudflare dashboard under **Workers & Pages → your worker → Settings → Domains & Routes**.
 
+### Verification
+
+```bash
+bun run test
+bun run build
+bunx tsc --noEmit
+```
+
+The tests cover browser and raw clients, bot User-Agents, CUBOT Android browsers, query strings, missing content, HEAD requests, static assets, and JSON API compatibility.
+
 ---
 
 ### Updating an existing deployment
@@ -159,7 +189,7 @@ https://clipboard.<your-account>.workers.dev
 Simply re-run:
 
 ```bash
-npm run deploy
+bun run deploy
 ```
 
 Wrangler performs an atomic deployment — the new version is live instantly with zero downtime.
@@ -173,8 +203,12 @@ Wrangler performs an atomic deployment — the new version is live instantly wit
 | `name` | `wrangler.jsonc` | Worker name (also the default subdomain) |
 | `compatibility_date` | `wrangler.jsonc` | Pins the Workers runtime version |
 | `kv_namespaces[].id` | `wrangler.jsonc` | Production KV namespace ID |
-| `kv_namespaces[].preview_id` | `wrangler.jsonc` | Dev/preview KV namespace ID |
+| `kv_namespaces[].preview_id` | `wrangler.jsonc` | Optional namespace ID for remote development |
 | `assets.directory` | `wrangler.jsonc` | Output dir for the built React SPA |
+| `assets.binding` | `wrangler.jsonc` | Worker binding used to serve frontend assets (`ASSETS`) |
+| `assets.run_worker_first` | `wrangler.jsonc` | Routes requests through the Worker before serving assets |
+| `dependencies.bowser` | `package.json` | Parses known browser User-Agent strings |
+| `dependencies.isbot` | `package.json` | Identifies bot, crawler, and spider User-Agent strings |
 
 ---
 

@@ -25,11 +25,13 @@
   ],
   /*
    * Serve the Vite-built React SPA.
-   * `single-page-application` lets React Router handle client-side routing
-   * (404s are rewritten to index.html instead of being returned to the user).
+   * Run the Worker first so clipboard URLs can return HTML or raw text based
+   * on User-Agent. The ASSETS binding serves the SPA and its bundled assets.
    */
   "assets": {
     "directory": "./dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": true,
     "not_found_handling": "single-page-application"
   }
 }
