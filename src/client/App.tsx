@@ -161,7 +161,7 @@ export default function App() {
         flash({ kind: "error", text: err instanceof Error ? err.message : "Load failed" })
       );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [flash]);
 
   // Auto-save: every 60 seconds
   useEffect(() => {
@@ -254,6 +254,7 @@ export default function App() {
 
           {isMobile ? (
             <button
+              type="button"
               id="save-btn"
               className={`btn btn--ghost btn--save${
                 status.kind === "saved" ? " btn--ok" : ""
@@ -282,6 +283,7 @@ export default function App() {
             </div>
           )}
           <button
+            type="button"
             id="copy-all-btn"
             className={`btn btn--ghost${
               status.kind === "copied" && status.copyTarget === "content" ? " btn--ok" : ""
@@ -295,6 +297,7 @@ export default function App() {
               : "Copy all"}
           </button>
           <button
+            type="button"
             id="copy-link-btn"
             className={`btn btn--ghost${
               status.kind === "copied" && status.copyTarget === "link" ? " btn--ok" : ""
@@ -308,6 +311,7 @@ export default function App() {
           </button>
 
           <button
+            type="button"
             id="theme-toggle-btn"
             className="btn btn--icon"
             onClick={toggleTheme}

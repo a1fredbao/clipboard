@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
 import { isValidClipboardKey, readClipboard } from "../clipboard";
 import { isBrowserUserAgent } from "../user-agent";
 
