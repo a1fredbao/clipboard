@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "bowser": "^2.15.1",
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "isbot": "^5.2.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
