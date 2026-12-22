@@ -10,8 +10,8 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "types": ["@cloudflare/workers-types", "vite/client"]
+    "types": ["vite/client"]
   },
-  "include": ["src", "worker-configuration.d.ts"],
+  "include": ["src", "cloudflare.config.ts", ".cloudflare/types/index.d.ts"],
   "exclude": ["node_modules", "dist"]
 }

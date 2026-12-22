@@ -40,7 +40,7 @@ clipboard/
 ├── tests/
 │   └── index.test.ts      # Worker routing and content negotiation tests
 ├── index.html            # Vite HTML shell
-├── wrangler.jsonc        # Cloudflare Workers config (KV bindings, assets)
+├── cloudflare.config.ts  # Cloudflare Workers config (KV bindings, assets)
 ├── vite.config.ts        # Vite + Cloudflare plugin config
 ├── tsconfig.json
 ├── bun.lock
@@ -78,53 +78,16 @@ Clipboard URL responses include `Vary: User-Agent` and `Cache-Control: no-store`
 
 ### Prerequisites
 
-| Tool | Version | Install |
-|------|---------|---------|
-| Node.js | >= 20.19 or >= 22.12 | [nodejs.org](https://nodejs.org) |
-| Bun | >= 1.4 | [bun.sh](https://bun.sh) |
-| Wrangler CLI | >= 4 | Installed with the project dependencies |
-| Cloudflare account | — | [dash.cloudflare.com](https://dash.cloudflare.com) |
+| Tool               | Version              | Install                                            |
+| ------------------ | -------------------- | -------------------------------------------------- |
+| Node.js            | >= 22.19 | [nodejs.org](https://nodejs.org)                   |
+| Bun                | >= 1.4               | [bun.sh](https://bun.sh)                           |
+| Cloudflare CLI      | >= 1                 | Installed with the project dependencies            |
+| Cloudflare account | —                    | [dash.cloudflare.com](https://dash.cloudflare.com) |
 
 ---
 
-### Step 1 — Authenticate Wrangler
-
-```bash
-bunx wrangler login
-```
-
-This opens a browser window to authorise Wrangler against your Cloudflare account.
-
----
-
-### Step 2 — Create the KV Namespace
-
-Cloudflare KV requires you to create namespaces before you can deploy.
-
-```bash
-# Production namespace
-bunx wrangler kv namespace create CLIPBOARD_KV
-
-# Optional preview namespace (used when developing against remote KV)
-bunx wrangler kv namespace create CLIPBOARD_KV --preview
-```
-
-Each command prints an `id`. Copy the production ID into `wrangler.jsonc`; include the preview ID if you plan to develop against remote KV:
-
-```jsonc
-// wrangler.jsonc
-"kv_namespaces": [
-  {
-    "binding": "CLIPBOARD_KV",
-    "id":         "<paste production id here>",
-    "preview_id": "<paste preview id here>"
-  }
-]
-```
-
----
-
-### Step 3 — Install Dependencies
+### Step 1 — Install Dependencies
 
 ```bash
 bun install
@@ -132,15 +95,46 @@ bun install
 
 ---
 
+### Step 2 — Authenticate the Cloudflare CLI
+
+```bash
+bunx cf auth login
+```
+
+This opens a browser window to authorise the Cloudflare CLI against your Cloudflare account.
+
+---
+
+### Step 3 — Configure the KV Namespace
+
+For an existing deployment, keep its namespace ID to preserve access to stored clipboard data. For a new deployment, create a namespace:
+
+```bash
+bunx cf kv namespaces create --title CLIPBOARD_KV
+```
+
+Copy the returned `id` into the binding in `cloudflare.config.ts`:
+
+```ts
+// Inside worker.env in cloudflare.config.ts
+CLIPBOARD_KV: bindings.kv({
+  id: "<paste production id here>",
+}),
+```
+
+Local development uses simulated KV by default and does not require a separate preview namespace.
+
+---
+
 ### Step 4 — Generate TypeScript Types
 
-Generate the `worker-configuration.d.ts` file used by the Worker's `Env` type. Re-run this after changing bindings:
+Generate the `.cloudflare/types/index.d.ts` file used by the Worker's `Env` type. Re-run this after changing bindings:
 
 ```bash
 bun run cf-typegen
 ```
 
-The generated `worker-configuration.d.ts` file is ignored by Git, so run this command after a fresh checkout before type-checking.
+The generated types are ignored by Git. Run this command after a fresh checkout; bun run typecheck also generates them automatically.
 
 ---
 
@@ -160,9 +154,9 @@ Vite starts a local dev server (typically at `http://localhost:5173`). The `@clo
 bun run deploy
 ```
 
-This runs `vite build` (outputs to `dist/`) followed by `wrangler deploy`. Wrangler uploads:
-- **Worker script** (`src/index.ts`, bundled)
-- **Static assets** (`dist/client/`) — served by Cloudflare's asset pipeline
+This runs `cf deploy`, which builds the project with Vite and uploads the Build Output in `.cloudflare/output/v1/`. The Worker script is bundled from `src/index.ts`; the React SPA, HTML, JavaScript, and CSS are included as static assets. The Vite plugin collects frontend assets automatically. No asset directory setting or move to `public/` is needed.
+
+To validate deployment without uploading or changing live traffic, run `bun run deploy --dry-run`.
 
 Your clipboard is now live at:
 
@@ -177,7 +171,7 @@ https://clipboard.<your-account>.workers.dev
 ```bash
 bun run test
 bun run build
-bunx tsc --noEmit
+bun run typecheck
 ```
 
 The tests cover browser and raw clients, bot User-Agents, CUBOT Android browsers, query strings, missing content, HEAD requests, static assets, and JSON API compatibility.
@@ -192,23 +186,22 @@ Simply re-run:
 bun run deploy
 ```
 
-Wrangler performs an atomic deployment — the new version is live instantly with zero downtime.
+The Cloudflare CLI builds and deploys a new Worker version using the existing bindings.
 
 ---
 
 ## Configuration Reference
 
-| Field | File | Description |
-|-------|------|-------------|
-| `name` | `wrangler.jsonc` | Worker name (also the default subdomain) |
-| `compatibility_date` | `wrangler.jsonc` | Pins the Workers runtime version |
-| `kv_namespaces[].id` | `wrangler.jsonc` | Production KV namespace ID |
-| `kv_namespaces[].preview_id` | `wrangler.jsonc` | Optional namespace ID for remote development |
-| `assets.directory` | `wrangler.jsonc` | Output dir for the built React SPA |
-| `assets.binding` | `wrangler.jsonc` | Worker binding used to serve frontend assets (`ASSETS`) |
-| `assets.run_worker_first` | `wrangler.jsonc` | Routes requests through the Worker before serving assets |
-| `dependencies.bowser` | `package.json` | Parses known browser User-Agent strings |
-| `dependencies.isbot` | `package.json` | Identifies bot, crawler, and spider User-Agent strings |
+| Field                        | File             | Description                                              |
+| ---------------------------- | ---------------- | -------------------------------------------------------- |
+| `worker.name`                       | `cloudflare.config.ts` | Worker name (also the default subdomain)                 |
+| `worker.compatibilityDate`          | `cloudflare.config.ts` | Pins the Workers runtime version                         |
+| `worker.env.CLIPBOARD_KV`           | `cloudflare.config.ts` | KV binding with the production namespace ID              |
+| `worker.env.ASSETS`                 | `cloudflare.config.ts` | Asset binding declared with `bindings.assets()`          |
+| `worker.assets.runWorkerFirst`      | `cloudflare.config.ts` | Routes requests through the Worker before serving assets |
+| `worker.assets.notFoundHandling`    | `cloudflare.config.ts` | Serves the SPA for unmatched asset paths                 |
+| `dependencies.bowser`        | `package.json`   | Parses known browser User-Agent strings                  |
+| `dependencies.isbot`         | `package.json`   | Identifies bot, crawler, and spider User-Agent strings   |
 
 ---
 
@@ -218,7 +211,7 @@ Wrangler performs an atomic deployment — the new version is live instantly wit
 - [Cloudflare KV Docs](https://developers.cloudflare.com/kv/)
 - [Hono — Ultra-fast web framework for the Edge](https://hono.dev)
 - [`@cloudflare/vite-plugin` Docs](https://developers.cloudflare.com/workers/vite-plugin/)
-- [Wrangler CLI Reference](https://developers.cloudflare.com/workers/wrangler/)
+- [Cloudflare CLI](https://developers.cloudflare.com/cf/)
 
 ---
 

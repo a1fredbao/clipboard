@@ -6,8 +6,8 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 export default defineConfig({
   plugins: [
     // Integrate Cloudflare Workers runtime into the Vite dev server.
-    // This plugin picks up wrangler.jsonc automatically and ensures the local
-    // environment (KV bindings, secrets, etc.) matches production.
+    // Loads bindings and Worker settings from cloudflare.config.ts.
+    // KV uses a local simulation unless remote development is configured.
     cloudflare(),
     // Standard React fast-refresh support.
     react(),
